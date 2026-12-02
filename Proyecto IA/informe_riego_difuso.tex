@@ -1,0 +1,750 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+
+% ---------------------------------------------------------------------------
+% ENLACES A REEMPLAZAR (quitar \textcolor{red}{...} al colocar los enlaces reales)
+% ---------------------------------------------------------------------------
+\newcommand{\urlrepo}{\textcolor{red}{\url{https://github.com/USUARIO/riego-difuso-trujillo}}}
+\newcommand{\urldatos}{\textcolor{red}{\url{https://github.com/USUARIO/riego-difuso-trujillo/tree/main/datos}}}
+\newcommand{\urlapp}{\textcolor{red}{\url{https://riego-difuso-trujillo.streamlit.app}}}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  commentstyle=\color{gray},
+  keywordstyle=\color{blue},
+  stringstyle=\color{teal},
+  numbers=left, numberstyle=\tiny, numbersep=5pt
+}
+
+\begin{document}
+
+\title{Sistema de Inferencia Difusa para la Recomendación del Tiempo de Riego Agrícola en Trujillo, 2026}
+
+\author{
+\IEEEauthorblockN{1\textsuperscript{er} Cipra Loje, Francisco Alejandro}
+\IEEEauthorblockA{\textit{Inteligencia Artificial} \\
+\textit{Inform\'atica}\\
+\textit{Universidad Nacional de Trujillo}\\
+Trujillo, Per\'u \\
+facipralo@unitru.edu.pe}
+\and
+\IEEEauthorblockN{2\textsuperscript{do} Mejia Pretell, Luciano Enrique}
+\IEEEauthorblockA{\textit{Inteligencia Artificial} \\
+\textit{Inform\'atica}\\
+\textit{Universidad Nacional de Trujillo}\\
+Trujillo, Per\'u \\
+lemejiapr@unitru.edu.pe}
+\and
+\IEEEauthorblockN{3\textsuperscript{er} Mantilla Solano, Jan Pier}
+\IEEEauthorblockA{\textit{Inteligencia Artificial} \\
+\textit{Inform\'atica}\\
+\textit{Universidad Nacional de Trujillo}\\
+Trujillo, Per\'u \\
+jpmantillaso@unitru.edu.pe}
+}
+
+\maketitle
+
+\begin{abstract}
+Este trabajo presenta un sistema de inferencia difusa tipo Mamdani que recomienda el tiempo de riego agrícola a partir de la humedad del suelo y la temperatura ambiental, orientado a la costa de Trujillo (Perú), donde el riego basado en la apreciación del agricultor genera un uso poco eficiente del agua. Se construyó un dataset de 60 registros a partir de las normales climatológicas de la estación Trujillo y de un balance hídrico diario simplificado, se definieron tres variables lingüísticas con funciones trapezoidales y nueve reglas, y el sistema se implementó en Python (scikit-fuzzy) y se publicó como aplicación web en la nube. Frente a un criterio de referencia por umbrales, el sistema alcanzó una exactitud de 88,9\,\% en 18 casos de prueba centrales y de 68,7\,\% en 1000 casos aleatorios, donde las diferencias se concentran en las zonas de transición, y una estabilidad de 98,2\,\% ante perturbaciones de las entradas, con un tiempo de inferencia cercano a 2\,ms. El estudio también documenta el uso de IA generativa como apoyo al desarrollo y discute sus límites: la humedad de suelo es un índice estimado y la evaluación no incluye validación en campo.
+\end{abstract}
+
+\begin{IEEEkeywords}
+lógica difusa, sistema de inferencia difusa, riego agrícola, humedad de suelo, Mamdani, agricultura de precisión
+\end{IEEEkeywords}
+
+\section{Introducción}
+
+\subsection{Realidad problemática}
+
+El agua dulce disponible para la agricultura es, a escala mundial, un recurso cada vez más restringido por el crecimiento poblacional, la expansión de la frontera agrícola y los efectos del cambio climático sobre el régimen de precipitaciones: el informe de seguimiento de los Objetivos de Desarrollo Sostenible de 2025 señala que cerca del 10\,\% de la población mundial vive bajo un estrés hídrico alto o crítico \cite{onu2025sdg}. En el Perú esta tensión es particularmente crítica en la costa, una franja territorial desértica donde se concentra buena parte de la actividad agroexportadora del país. La llanura costera del norte del Perú es un ambiente hiperárido, con precipitaciones medias anuales de entre 5 y 40\,mm en la mayor parte de los años y con una fuerte estacionalidad del caudal de los ríos que abastecen el riego \cite{caramanica2024}. La región La Libertad, y en especial el valle de Trujillo, no es ajena a esta realidad: se trata de una zona de clima desértico, con temperaturas medias mensuales que oscilan entre 17\,\textdegree C y 23\,\textdegree C a lo largo del año y con precipitaciones prácticamente nulas durante buena parte de los meses, lo que obliga a un manejo permanente e intensivo del riego artificial a través de sistemas de canales, pozos y proyectos especiales de irrigación.
+
+En este contexto, la forma predominante de decidir cuánto y cuándo regar sigue dependiendo, en un número considerable de parcelas pequeñas y medianas, de la experiencia empírica del agricultor, quien evalúa de manera subjetiva el estado del suelo (al tacto o por observación visual) y la sensación térmica del ambiente para decidir la apertura o cierre de las compuertas de riego. Esta práctica, aunque válida por la experiencia acumulada de generaciones, presenta limitaciones cuando se le exige eficiencia hídrica: por un lado, puede sobreestimar la cantidad de agua requerida como medida de precaución ante la incertidumbre, lo que se traduce en encharcamiento, lixiviación de nutrientes y desperdicio del recurso; por otro lado, en escenarios de escasez, puede subestimar el riego necesario y comprometer el desarrollo del cultivo. A esto se suma que la relación entre humedad del suelo, temperatura ambiental y necesidad real de riego no es una relación lineal ni se comporta con límites nítidos --un suelo no está simplemente ``húmedo'' o ``seco''-- sino que constituye un fenómeno gradual, con zonas de transición donde el criterio experto resulta difícil de traducir en reglas rígidas del tipo si-entonces convencionales.
+
+Frente a esta dificultad, la inteligencia artificial ofrece herramientas capaces de modelar el razonamiento aproximado propio del criterio experto de un agricultor, sin exigir la disponibilidad de grandes volúmenes de datos históricos ni infraestructura de cómputo costosa, como sí ocurre con buena parte de las técnicas de aprendizaje automático supervisado. En particular, los sistemas de inferencia difusa permiten representar conceptos imprecisos --como ``humedad baja'', ``temperatura moderada'' o ``riego prolongado''-- mediante funciones de pertenencia y combinarlos a través de reglas lingüísticas que imitan directamente el razonamiento del experto humano. Diversos trabajos recientes en el ámbito internacional han mostrado, en pruebas de laboratorio o en simulación, que este tipo de sistemas puede reducir el consumo o el desperdicio de agua de riego \cite{artetxe2024,bin2023,neugebauer2023}. Sin embargo, estas propuestas han sido desarrolladas y validadas en contextos geográficos y climáticos distintos al de la costa norte peruana, por lo que no recogen las particularidades agroclimáticas de Trujillo, caracterizada por una pluviosidad casi nula y una agricultura que depende del riego.
+
+Sostener el statu quo --es decir, continuar con un manejo de riego basado exclusivamente en la percepción subjetiva del agricultor-- implica perpetuar un uso ineficiente de un recurso cada vez más escaso, con consecuencias económicas directas sobre la productividad agrícola de la región y consecuencias ambientales asociadas a la sobreexplotación de acuíferos y canales de derivación, en contravía de la meta 6.4 de los Objetivos de Desarrollo Sostenible de la Organización de las Naciones Unidas, referida al uso eficiente del agua en todos los sectores \cite{onu2025sdg}. De no incorporarse tecnologías de apoyo a la decisión que sistematicen el criterio experto de forma objetiva y repetible, el problema tenderá a agravarse conforme se intensifiquen los episodios de estrés hídrico proyectados para la costa peruana en los próximos años.
+
+\subsection{El problema}
+
+A partir de lo expuesto, se formula la siguiente pregunta de investigación:
+
+\textit{¿Es posible diseñar un sistema de inferencia difusa que, a partir de la humedad del suelo y la temperatura ambiental, recomiende de manera confiable el tiempo de riego para parcelas agrícolas de la costa de Trujillo?}
+
+\subsection{Justificación}
+
+Desde el punto de vista académico, la presente investigación permite profundizar en la aplicación de los sistemas basados en el conocimiento --particularmente en la lógica difusa tipo Mamdani-- a un problema de dominio agrícola real, ampliando la teoría revisada en el curso hacia un caso de uso con variables físicas medibles y reglas lingüísticas derivadas de literatura especializada. Asimismo, contribuye a contrastar el desempeño de los sistemas de inferencia difusa frente a los enfoques de aprendizaje automático y redes bayesianas discutidos en el mismo curso, evidenciando en qué escenarios --datos escasos, conocimiento experto disponible, necesidad de explicabilidad-- resulta más conveniente optar por un enfoque basado en reglas difusas en lugar de un modelo entrenado con datos históricos.
+
+Desde el punto de vista social, la propuesta busca generar un impacto positivo en las comunidades agrícolas de pequeña y mediana escala de la costa de Trujillo, quienes generalmente no cuentan con acceso a sistemas de riego tecnificado de alto costo. Un sistema de recomendación de riego basado en lógica difusa, al requerir únicamente dos sensores de bajo costo (humedad de suelo y temperatura) y un motor de inferencia computacionalmente ligero, resulta una alternativa accesible que podría integrarse a futuro en dispositivos embebidos económicos, promoviendo un uso más racional del agua en una región donde este recurso es estructuralmente escaso y donde la eficiencia hídrica incide directamente en la sostenibilidad de la actividad agrícola familiar, en línea con las metas 2.4 y 6.4 de los Objetivos de Desarrollo Sostenible relativas a sistemas de producción de alimentos sostenibles y al uso eficiente de los recursos hídricos \cite{onu2025sdg}.
+
+\subsection{Objetivos}
+
+\subsubsection{Objetivo general}
+Implementar un sistema de inferencia difusa tipo Mamdani que recomiende el tiempo de riego agrícola a partir de la humedad del suelo y la temperatura ambiental para parcelas de la costa de Trujillo.
+
+\subsubsection{Objetivos específicos}
+\begin{enumerate}
+    \item Construir un conjunto de datos de humedad de suelo, temperatura y precipitación representativo del clima de Trujillo a partir de fuentes secundarias.
+    \item Determinar las funciones de pertenencia y el conjunto de reglas difusas que relacionan la humedad del suelo y la temperatura ambiental con el tiempo de riego recomendado.
+    \item Implementar el sistema de inferencia difusa mediante herramientas de software especializadas, simularlo y desplegarlo como aplicación web en la nube.
+    \item Evaluar el desempeño del sistema propuesto comparando sus recomendaciones con un criterio de referencia basado en umbrales de humedad y temperatura.
+\end{enumerate}
+
+\subsection{Marco teórico}
+
+\subsubsection{Antecedentes}
+
+Diversos estudios recientes respaldan la viabilidad técnica de los sistemas de riego basados en lógica difusa. Artetxe \textit{et al.} \cite{artetxe2024} desarrollaron un sistema de riego inteligente que combina lógica difusa, comunicación LoRa y servicios en la nube (entre ellos un pronóstico del tiempo), validado en laboratorio con el modelo de balance hídrico del suelo implementado en hardware en el ciclo (\textit{hardware-in-the-loop}); en un experimento de cuatro días, su controlador difuso de salida continua redujo en 23{,}1\,\% la pérdida de agua frente a un controlador tradicional de encendido y apagado.
+
+Con un objetivo de salida similar al de este trabajo, Bin \textit{et al.} \cite{bin2023} presentaron un sistema de control del tiempo de riego para el cultivo de algodón, en el que un controlador difuso ajusta la duración del riego según las condiciones climáticas medidas y un algoritmo genera las reglas si-entonces, con lo que reportan una menor duración total del riego y un menor desperdicio de agua. Singh \textit{et al.} \cite{singh2022} diseñaron e implementaron un controlador difuso tipo Mamdani con cuatro entradas (humedad del suelo, irradiancia solar, temperatura y humedad del aire) que, mediante sensores, un Arduino y un modelo en Simulink, regula la velocidad de la bomba de agua; los autores señalan que estos factores determinan la evaporación del agua del suelo y emplean funciones de pertenencia triangulares y trapezoidales por su simplicidad.
+
+En el ámbito de cultivos bajo invernadero, Maya Olalla \textit{et al.} \cite{maya2023} aplicaron control difuso a un sistema de riego hidropónico de fresas, evidenciando que el enfoque es igualmente extensible a sistemas de cultivo controlado y no únicamente a campo abierto. Neugebauer \textit{et al.} \cite{neugebauer2023}, en un estudio publicado en \textit{Scientific Reports}, desarrollaron un modelo de elementos finitos de la propagación del agua en el suelo y simularon un riego controlado por lógica difusa, comparando su consumo de agua con el de un sistema convencional; concluyeron que el control difuso puede reducir el consumo de agua, pero que sus parámetros deben seleccionarse según las condiciones locales, porque una distribución inadecuada de las variables difusas puede aumentarlo. Benzaouia \textit{et al.} \cite{benzaouia2023} integraron lógica difusa e IoT para la programación y el monitoreo de riego de precisión, reforzando la pertinencia de combinar sensores de bajo costo con motores de inferencia ligeros. Bushnag \textit{et al.} \cite{bushnag2025} presentaron un sistema de riego inteligente con control difuso avanzado dentro de un enfoque integral de agricultura inteligente, mientras que Tyokighir \textit{et al.} \cite{tyokighir2024} desarrollaron un sistema de aspersión basado en inferencia neuro-difusa (ANFIS) para la agricultura en temporada seca, evidenciando la cercanía conceptual entre los controladores Mamdani puros y sus variantes híbridas.
+
+Finalmente, Pascoal \textit{et al.} \cite{pascoal2025} presentaron una solución de bajo costo y de tipo ``hazlo tú mismo'' para democratizar el acceso a sistemas de riego inteligente basados en IoT, validada en un huerto de kiwis (\textit{Actinidia}); Quy \textit{et al.} \cite{quy2022}, Qazi \textit{et al.} \cite{qazi2022} y Ahmed \textit{et al.} \cite{ahmed2023} ofrecen revisiones de la arquitectura y los retos de la agricultura inteligente y del riego inteligente en zonas secas, útiles para situar el aporte específico de la lógica difusa dentro de ese panorama más amplio; D'Aniello \cite{daniello2023} realizó una revisión sistemática sobre el uso de la lógica difusa para la conciencia situacional en sistemas de apoyo a la decisión, un marco conceptual aplicable al problema de recomendación de riego aquí abordado; y Gutiérrez-Magaña \textit{et al.} \cite{gutierrez2025} emplearon un sistema neuro-difuso para predecir el momento oportuno de cosecha en cultivos de stevia, reforzando la pertinencia de los sistemas basados en el conocimiento para la toma de decisiones agrícolas de bajo costo.
+
+En conjunto, estos antecedentes evidencian tres tendencias: (i) las propuestas de riego difuso combinan variables del suelo (humedad) con variables del clima (temperatura, humedad del aire, radiación) como entradas; (ii) el controlador tipo Mamdani es un esquema de inferencia difusa frecuente en este dominio por su interpretabilidad lingüística; y (iii) existe escasa evidencia aplicada a las condiciones agroclimáticas específicas de la costa peruana, lo cual constituye el vacío de conocimiento que la presente investigación busca atender.
+
+\subsubsection{Bases teóricas}
+
+\paragraph{Lógica difusa y conjuntos difusos}
+La lógica difusa, formalizada a partir de la teoría de conjuntos difusos, permite representar el grado de pertenencia de un elemento a una categoría mediante valores continuos en el intervalo $[0,1]$, en contraste con la lógica clásica, que solo admite pertenencia total (1) o nula (0) \cite{chrysafiadi2023,tomasiello2022}. Esta característica resulta idónea para modelar variables ambientales como la humedad del suelo o la temperatura, cuyos estados (``bajo'', ``medio'', ``alto'') no poseen fronteras exactas sino zonas de transición graduales.
+
+\paragraph{Variables lingüísticas y funciones de pertenencia}
+Una variable lingüística es aquella cuyos valores no son números sino palabras o etiquetas del lenguaje natural (por ejemplo, humedad ``seca'', ``húmeda'' o ``saturada''). A cada etiqueta se le asocia una función de pertenencia --habitualmente de forma triangular o trapezoidal por su simplicidad computacional-- que determina el grado en que un valor numérico de entrada pertenece a dicha categoría \cite{tomasiello2022}.
+
+\paragraph{Sistema de inferencia difusa tipo Mamdani}
+El modelo de inferencia difusa propuesto por Mamdani y Assilian es uno de los esquemas más utilizados en aplicaciones de control, debido a que sus reglas se expresan de forma directa en lenguaje natural (``si la humedad es baja y la temperatura es alta, entonces el riego es prolongado''), lo que facilita la incorporación del conocimiento experto sin necesidad de un modelo matemático exacto del proceso físico. Un sistema Mamdani se compone de cuatro etapas: fuzzificación de las entradas, evaluación de las reglas mediante operadores difusos (mínimo o producto), agregación de las salidas de las reglas activadas y defuzzificación --comúnmente mediante el método del centroide-- para obtener un valor numérico de salida \cite{tomasiello2022,chrysafiadi2023}. La elección entre el esquema Mamdani y el esquema Sugeno es una decisión de diseño que se ha comparado experimentalmente en otros dominios \cite{samavat2023}.
+
+\paragraph{Humedad del suelo y temperatura como variables de decisión agronómica}
+La humedad del suelo expresa la cantidad de agua retenida en la matriz edáfica y constituye el indicador más directo de la necesidad de riego, mientras que la temperatura ambiental influye en la tasa de evapotranspiración del cultivo y, por tanto, en la velocidad con la que dicha humedad se pierde \cite{singh2022}. La combinación de ambas variables permite anticipar no solo el estado actual del suelo sino también su evolución en las horas siguientes, lo que justifica su elección como entradas del sistema propuesto.
+
+\paragraph{Agricultura de precisión y riego tecnificado}
+La agricultura de precisión emplea sensores, sistemas de monitoreo y algoritmos de decisión para optimizar el uso de insumos agrícolas, entre ellos el agua de riego. Los sistemas de riego basados en lógica difusa se enmarcan dentro de esta corriente, al permitir automatizar decisiones que tradicionalmente dependían exclusivamente del criterio empírico del agricultor, sin requerir los grandes volúmenes de datos históricos que demandan los modelos de aprendizaje automático supervisado \cite{pascoal2025,ahmed2023}.
+
+\paragraph{Matriz de confusión como herramienta de evaluación}
+La matriz de confusión es una tabla de contingencia que compara, para un problema de clasificación, las etiquetas predichas por un sistema frente a las etiquetas de referencia, permitiendo calcular métricas como exactitud, precisión, exhaustividad (\textit{recall}) y medida F1 por cada clase \cite{kalaiyarasi2022}. Aunque el sistema propuesto produce una salida numérica continua (minutos de riego), esta puede discretizarse en categorías lingüísticas (corto, moderado, prolongado) para habilitar su evaluación mediante esta herramienta, tal como se describe en la Sección~\ref{sec:resultados}.
+
+\section{Método}
+
+\subsection{Tipo de investigación}
+La investigación es de tipo \textbf{aplicada}, dado que no busca generar conocimiento teórico nuevo sobre la lógica difusa como formalismo matemático, sino emplear dicho conocimiento ya existente para resolver un problema concreto: la recomendación del tiempo de riego agrícola en condiciones agroclimáticas específicas de la costa de Trujillo.
+
+\subsection{Enfoque de investigación}
+Se adopta un enfoque \textbf{cuantitativo}, en la medida en que las variables de entrada (humedad de suelo y temperatura) y de salida (tiempo de riego) del sistema se representan y procesan como magnitudes numéricas, y su relación se modela mediante funciones de pertenencia y reglas que producen resultados también numéricos, susceptibles de ser medidos y comparados objetivamente.
+
+\subsection{Diseño de investigación}
+El diseño es \textbf{no experimental}, de corte transversal, pues el sistema de inferencia difusa se construye y evalúa a partir de datos secundarios (normales climatológicas) y de simulaciones controladas, sin que exista manipulación directa de las condiciones reales del suelo ni de las variables ambientales en campo.
+
+\subsection{Variables de estudio}
+Las variables consideradas en la presente investigación son las siguientes:
+\begin{itemize}
+    \item \textbf{Humedad del suelo} (variable de entrada): porcentaje de agua retenida en el suelo, categorizada lingüísticamente como ``seco'', ``húmedo'' y ``saturado''.
+    \item \textbf{Temperatura ambiental} (variable de entrada): temperatura del aire expresada en grados Celsius, categorizada como ``baja'', ``media'' y ``alta''.
+    \item \textbf{Tiempo de riego} (variable de salida): duración recomendada del riego, expresada en minutos, categorizada como ``corto'', ``moderado'' y ``prolongado''.
+\end{itemize}
+
+\subsection{Población y muestra}
+La población de estudio está constituida por las condiciones climáticas mensuales de la estación meteorológica de Trujillo (OMM 84501, 8,08\textdegree S, 79,10\textdegree O, 26\,m s.\,n.\,m.), caracterizadas por sus normales de temperatura media y precipitación \cite{jma2026}. La muestra corresponde a 60 registros generados a partir de dichas normales (12 meses $\times$ 5 años simulados) y a 18 casos de prueba construidos para la evaluación, descritos en la Sección~\ref{sec:resultados}.
+
+\subsection{Técnicas e instrumentos}
+Se empleó la técnica de \textbf{análisis de documentos}, mediante la revisión de las normales climatológicas publicadas para la estación de Trujillo \cite{jma2026} y de la literatura científica sobre riego difuso, utilizadas como fuente secundaria para caracterizar el comportamiento climático de la zona y definir los rangos de las funciones de pertenencia. Como instrumentos de software se emplearon Python 3 con las librerías \texttt{scikit-fuzzy}, NumPy, pandas, scikit-learn y Matplotlib, la librería Streamlit para la interfaz web, el sistema de composición LaTeX con la clase IEEEtran para la redacción del informe y un repositorio Git para el control de versiones y el despliegue.
+
+\subsection{Procedimiento: pipeline de la solución}
+La solución se organizó en el flujo de siete etapas que muestra la Figura~\ref{fig:pipeline}: (1) obtención de las normales climatológicas de la estación de Trujillo; (2) construcción del dataset, con la estimación de la humedad de suelo mediante un balance hídrico diario simplificado; (3) diseño del sistema difuso (variables lingüísticas, funciones de pertenencia y base de reglas); (4) implementación y simulación en Python con \texttt{scikit-fuzzy}; (5) evaluación mediante casos de prueba, matriz de confusión y análisis de estabilidad; (6) desarrollo de la aplicación web con Streamlit; y (7) despliegue en la nube a partir del repositorio. Cada etapa produce un artefacto verificable (archivo de datos, módulo de código, tabla o figura) que alimenta a la siguiente.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, align=center, minimum height=1.25cm, text width=3.7cm, font=\footnotesize, fill=blue!6},
+  tag/.style={font=\scriptsize\itshape, text=red!55!black, align=center, text width=3.7cm},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (a) {\textbf{1.} Normales climatológicas\\ de Trujillo (OMM 84501)};
+\node[box, right=0.55cm of a] (b) {\textbf{2.} Construcción del dataset\\ (balance hídrico, 60 registros)};
+\node[box, right=0.55cm of b] (c) {\textbf{3.} Diseño del sistema difuso\\ (3 variables, 9 reglas)};
+\node[box, right=0.55cm of c] (d) {\textbf{4.} Implementación y simulación\\ (Python + scikit-fuzzy)};
+\node[box, below=1.35cm of d] (e) {\textbf{5.} Evaluación\\ (18 casos, matriz de confusión)};
+\node[box, left=0.55cm of e] (f) {\textbf{6.} Aplicación web\\ (Streamlit)};
+\node[box, left=0.55cm of f] (g) {\textbf{7.} Despliegue en la nube\\ (repositorio $\rightarrow$ plataforma)};
+\node[tag, below=1pt of b] {IA: script de generación};
+\node[tag, below=1pt of c] {IA: propuesta inicial de reglas};
+\node[tag, below=1pt of d] {IA: código base};
+\node[tag, below=1pt of e] {IA: casos de prueba y métricas};
+\node[tag, below=1pt of f] {IA: interfaz base};
+\node[tag, below=1pt of g] {IA: guía de despliegue};
+\draw[arr] (a) -- (b); \draw[arr] (b) -- (c); \draw[arr] (c) -- (d);
+\draw[arr] (d) -- (e); \draw[arr] (e) -- (f); \draw[arr] (f) -- (g);
+\node[font=\scriptsize, text=gray, anchor=north west] at ([yshift=-0.95cm]g.south west) {Los autores revisan y validan el resultado de cada etapa antes de pasar a la siguiente.};
+\end{tikzpicture}
+\caption{Pipeline de la solución propuesta. En cada etapa se indica el apoyo de IA generativa; la decisión y la verificación son de los autores.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Uso de herramientas de inteligencia artificial}
+En este trabajo conviven dos usos de la inteligencia artificial que conviene distinguir. El primero es la IA como \emph{técnica} de la solución: el sistema de inferencia difusa, que forma parte del objeto de estudio. El segundo es la IA generativa como \emph{herramienta de apoyo} al proceso de investigación y desarrollo: se utilizó el asistente Claude (Anthropic) \cite{claude2026} para el diseño, el desarrollo, las pruebas y el despliegue.
+
+El uso de un asistente generativo se justifica por su capacidad de acelerar tareas de programación, que la literatura reciente reporta tanto en entornos educativos como de desarrollo \cite{kohen2025,manorat2025,yilmaz2023}. Esa misma literatura advierte que estos asistentes pueden producir errores que el usuario debe detectar y corregir, y que su uso sin criterio puede afectar el aprendizaje \cite{kohen2025,groothuijsen2024}. Por ello se adoptó un protocolo de control: toda salida del asistente se trató como un borrador sujeto a revisión, el código se ejecutó y reprodujo mediante \textit{scripts}. La Tabla~\ref{tab:ia} resume el uso de la IA generativa por etapa.
+
+\begin{table}[t]
+\caption{Uso de IA generativa (Claude) por etapa y control aplicado}
+\label{tab:ia}
+\centering
+\footnotesize
+\begin{tabular}{p{1.25cm}p{3.3cm}p{3.1cm}}
+\toprule
+Etapa & Uso de la IA & Control de los autores \\
+\midrule
+Diseño & Alternativas de proyecto, variables, funciones de pertenencia y reglas iniciales & Selección del tema y del ámbito (Trujillo); revisión de rangos y reglas \\
+Desarrollo & Código Python del dataset, del sistema difuso y de la app & Ejecución y revisión del código \\
+Pruebas & Casos de prueba, métricas y figuras & Reproducción con los \textit{scripts} entregados \\
+Despliegue & Guía de publicación en la nube & Ejecución de los pasos y verificación del enlace público \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Un ejemplo del control aplicado en la etapa de desarrollo ilustra su necesidad. En una primera versión, el \textit{script} que construía el dataset usaba valores de precipitación de un agregador de datos climáticos modelados, que arrojaba unos 275\,mm anuales para Trujillo. Al contrastarlos con la literatura sobre la costa norte \cite{caramanica2024} y con las normales de la estación \cite{jma2026} (unos 17\,mm anuales) se detectó la inconsistencia y se reconstruyó el dataset con la fuente correcta.
+
+\section{Resultados}
+\label{sec:resultados}
+
+Los resultados se presentan en el orden de los objetivos específicos. Todo el código, los datos y la aplicación están disponibles en el repositorio del proyecto (\urlrepo) y los datos en \urldatos; la aplicación desplegada en la nube se encuentra en \urlapp.
+
+\subsection{Objetivo específico 1: construcción del dataset}
+
+\textbf{Logro del objetivo.} Se construyó un dataset de 60 registros de temperatura, precipitación y humedad de suelo representativo del clima de Trujillo. El proceso siguió tres pasos. Primero, se tomaron como base las normales mensuales de temperatura media y precipitación de la estación Trujillo \cite{jma2026}; la suma de las normales mensuales de precipitación es de 16,7\,mm anuales, coherente con la hiperaridez descrita para la costa norte \cite{caramanica2024}. Segundo, como no existe una red pública de sensores de humedad de suelo para la zona, esta variable se estimó con un balance hídrico diario simplificado de un suelo bajo riego: cada día el suelo pierde humedad según un agotamiento que crece con la temperatura (9\,\% de la capacidad por día a 20\,\textdegree C, con un aumento relativo de 8\,\% por cada grado adicional), la lluvia repone 4\,\% por milímetro y, cuando el nivel baja a 30\,\% o menos, se simula un evento de riego que lo lleva a 85\,\%. Tercero, para cada uno de cinco años simulados se tomó un día aleatorio por mes, con temperatura diaria variable en torno a la normal (desviación de 1,2\,\textdegree C) y lluvia mensual con una variación interanual de $\pm$40\,\%, lo que da 12 $\times$ 5 = 60 registros. Los parámetros del balance son supuestos de simulación sin calibración de campo.
+
+Formalmente, la humedad del suelo $\theta_d$ (en \%) en el día $d$ se actualiza como
+\begin{equation}
+\theta_d = \theta_{d-1} - 9\,\big[1 + 0{,}08\,(T_d - 20)\big] + 4\,\frac{P_m}{n_m},
+\end{equation}
+donde $T_d$ es la temperatura del día (\textdegree C), $P_m$ la precipitación del mes (mm) y $n_m$ el número de días del mes; si $\theta_d \le 30$ se simula un riego y se reasigna $\theta_d = 85$. Los registros finales se almacenan en archivos CSV cuyos campos se describen en la Tabla~\ref{tab:diccionario}.
+
+\begin{table}[t]
+\caption{Diccionario de datos del dataset}
+\label{tab:diccionario}
+\centering
+\footnotesize
+\begin{tabular}{p{2.5cm}p{0.9cm}p{3.9cm}}
+\toprule
+Campo & Unidad & Descripción \\
+\midrule
+anio\_sim, mes, dia & -- & Año simulado (1 a 5) y día muestreado \\
+temperatura\_C & \textdegree C & Temperatura del día: normal del mes más variación diaria \\
+precipitacion\_mes\_mm & mm & Precipitación del mes: normal con variación interanual \\
+humedad\_suelo\_pct & \% & Índice de humedad de suelo del balance hídrico \\
+tiempo\_riego\_min, categoria\_riego & min, -- & Salida del sistema difuso (archivo de resultados) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La Tabla~\ref{tab:estadisticos} resume el dataset resultante y la Figura~\ref{fig:dataset} muestra su comportamiento mensual.
+
+\begin{table}[t]
+\caption{Estadísticos descriptivos del dataset (n=60)}
+\label{tab:estadisticos}
+\centering
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Variable & Media & Desv. est. & Mínimo & Máximo \\
+\midrule
+Temperatura (\textdegree C)        & 19,7 & 2,4  & 14,8 & 25,0 \\
+Precipitación mensual (mm)         & 1,4  & 2,0  & 0,0  & 8,9 \\
+Humedad de suelo (\%)              & 56,6 & 16,1 & 30,6 & 85,0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figuras/dataset_mensual.png}
+\caption{Promedios mensuales del dataset: (a) precipitación e índice de humedad de suelo; (b) temperatura.}
+\label{fig:dataset}
+\end{figure}
+
+\textbf{Argumento.} El dataset cubre los 12 meses del año; su temperatura (14,8 a 25,0\,\textdegree C) rodea las normales mensuales de la estación (17,7 a 22,7\,\textdegree C) con la variabilidad diaria esperada; su precipitación es casi nula en la mayoría de los meses, con valores algo mayores en el verano (Figura~\ref{fig:dataset}a); y la humedad de suelo recorre el rango operativo de un cultivo bajo riego, entre el umbral de riego (30\,\%) y la capacidad de campo simulada (85\,\%). Al comparar el dataset con la fuente, el promedio mensual de temperatura difiere de la normal en 0,54\,\textdegree C en promedio (máximo de 0,96\,\textdegree C) y la precipitación anual del dataset es de 17,0\,mm frente a 16,7\,mm de las normales. La principal limitación es que la humedad de suelo es un índice simulado y no una medición, por lo que el dataset sirve para caracterizar el contexto y probar el sistema, no para calibrarlo.
+
+\subsection{Objetivo específico 2: funciones de pertenencia y reglas}
+
+\textbf{Logro del objetivo.} Se definieron tres variables lingüísticas con tres conjuntos difusos cada una, descritos mediante funciones trapezoidales (Figura~\ref{fig:pertenencia}): humedad de suelo en el universo de 0 a 100\,\% (seco, húmedo, saturado), temperatura de 10 a 35\,\textdegree C (baja, media, alta) y tiempo de riego de 0 a 60 minutos (corto, moderado, prolongado). Los límites se fijaron con criterios del dominio: el conjunto ``seco'' llega hasta 30\,\% de humedad, que coincide con el umbral de riego usado en el dataset; el conjunto ``saturado'' comienza hacia 70\,\% y es pleno desde 90\,\%; y el conjunto ``media'' de la temperatura (plena entre 20 y 25\,\textdegree C) cubre el rango habitual de las normales de Trujillo. Se eligió la forma trapezoidal por su simplicidad, como en otros controladores de riego \cite{singh2022}, y los conjuntos se traslapan para que las transiciones sean graduales.
+
+Cada función trapezoidal queda definida por cuatro parámetros $(a,b,c,d)$ mediante
+\begin{equation}
+\mu(x;a,b,c,d)=\max\!\Big(\min\!\Big(\tfrac{x-a}{b-a},\,1,\,\tfrac{d-x}{d-c}\Big),\,0\Big).
+\end{equation}
+Por ejemplo, el conjunto ``seco'' tiene parámetros $(0,0,30,50)$, de modo que una humedad de 40\,\% pertenece a él con grado $\mu=(50-40)/(50-30)=0{,}5$. En el motor de inferencia, la fuerza de la regla $i$ es $w_i=\min\big(\mu_{A_i}(h),\mu_{B_i}(t)\big)$, el conjunto de salida agregado es $\mu_R(y)=\max_i\,\min\big(w_i,\mu_{C_i}(y)\big)$ y el valor recomendado se obtiene con el centroide, $y^{*}=\int y\,\mu_R(y)\,dy\big/\int \mu_R(y)\,dy$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figuras/funciones_pertenencia.png}
+\caption{Funciones de pertenencia de las variables del sistema difuso.}
+\label{fig:pertenencia}
+\end{figure}
+
+La base de reglas (Tabla~\ref{tab:reglas}) contiene las nueve combinaciones posibles de los antecedentes, de modo que ninguna entrada queda sin respuesta. Su lógica es que el riego aumenta cuando el suelo está más seco y cuando la temperatura es mayor, y que un suelo saturado solo requiere un riego corto. La inferencia usa el mínimo para la conjunción, el máximo para la agregación y el centroide para la defuzzificación.
+
+\begin{table}[t]
+\caption{Base de reglas difusas del sistema}
+\label{tab:reglas}
+\centering
+\footnotesize
+\begin{tabular}{llc}
+\toprule
+Humedad de suelo & Temperatura & Tiempo de riego \\
+\midrule
+seco     & baja  & moderado \\
+seco     & media & prolongado \\
+seco     & alta  & prolongado \\
+húmedo   & baja  & corto \\
+húmedo   & media & moderado \\
+húmedo   & alta  & moderado \\
+saturado & baja  & corto \\
+saturado & media & corto \\
+saturado & alta  & corto \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El criterio de cada regla es el siguiente. Cuando el suelo está seco y la temperatura es media o alta, hay un déficit con demanda de evapotranspiración moderada o alta, y se recomienda riego prolongado; si la temperatura es baja, la demanda es menor y basta un riego moderado. Cuando el suelo está húmedo, el riego solo repone lo que se evapora: corto con temperatura baja y moderado con temperatura media o alta. Cuando el suelo está saturado, cualquier temperatura implica un riego corto. Siguen el principio general de los controladores difusos de riego, en los que el estado del suelo y las variables climáticas que determinan la evaporación definen la cantidad de agua a aplicar \cite{singh2022,bin2023}; no han sido validadas por un especialista y deben leerse como supuestos de diseño.
+
+\textbf{Argumento.} Además de la cobertura completa (9 de 9 combinaciones), se comprobó la coherencia del comportamiento en una malla de 231 pares de entradas (humedad de 0 a 100\,\% cada 5 puntos y temperatura de 10 a 35\,\textdegree C cada 2,5\,\textdegree C). La salida debería ser no creciente con la humedad y no decreciente con la temperatura. El 97,3\,\% de los pares de humedad (214 de 220) y el 91,4\,\% de los pares de temperatura (192 de 210) cumplen esa propiedad; las violaciones son pequeñas (hasta 0,5 minutos con la humedad y hasta 2,1 minutos con la temperatura, menos del 4\,\% del universo de salida de 0 a 60 minutos) y se deben al método del centroide cuando cambia el nivel de activación de un mismo conjunto de salida. El sistema produce valores entre 7,8 y 49,8 minutos.
+
+\subsection{Objetivo específico 3: implementación, simulación y despliegue}
+
+\textbf{Logro del objetivo.} El sistema se implementó en Python con \texttt{scikit-fuzzy}. El Listado~\ref{lst:fuzzy} muestra su núcleo: universos, funciones de pertenencia, base de reglas y la función que calcula el tiempo de riego.
+
+\begin{lstlisting}[language=Python, caption={Núcleo del sistema de inferencia difusa (scikit-fuzzy).}, label={lst:fuzzy}]
+humedad_suelo = ctrl.Antecedent(np.arange(0, 100.01, 0.5), 'humedad_suelo')
+temperatura   = ctrl.Antecedent(np.arange(10, 35.01, 0.1), 'temperatura')
+tiempo_riego  = ctrl.Consequent(np.arange(0, 60.01, 0.5), 'tiempo_riego')
+
+humedad_suelo['seco']     = fuzz.trapmf(humedad_suelo.universe, [0,0,30,50])
+humedad_suelo['humedo']   = fuzz.trapmf(humedad_suelo.universe, [30,50,70,90])
+humedad_suelo['saturado'] = fuzz.trapmf(humedad_suelo.universe, [70,90,100,100])
+temperatura['baja']  = fuzz.trapmf(temperatura.universe, [10,10,15,20])
+temperatura['media'] = fuzz.trapmf(temperatura.universe, [15,20,25,30])
+temperatura['alta']  = fuzz.trapmf(temperatura.universe, [25,30,35,35])
+tiempo_riego['corto']      = fuzz.trapmf(tiempo_riego.universe, [0,0,10,20])
+tiempo_riego['moderado']   = fuzz.trapmf(tiempo_riego.universe, [15,25,35,45])
+tiempo_riego['prolongado'] = fuzz.trapmf(tiempo_riego.universe, [35,45,60,60])
+
+reglas = [ctrl.Rule(humedad_suelo['seco'] & temperatura['baja'],
+                     tiempo_riego['moderado']), ...]  # 9 reglas en total
+sistema_ctrl = ctrl.ControlSystem(reglas)
+
+def calcular_tiempo_riego(humedad_pct, temp_c):
+    sim = ctrl.ControlSystemSimulation(sistema_ctrl)
+    sim.input['humedad_suelo'] = humedad_pct
+    sim.input['temperatura'] = temp_c
+    sim.compute()
+    return sim.output['tiempo_riego']
+\end{lstlisting}
+
+Para ilustrar la inferencia se consideró el caso de 40\,\% de humedad y 28\,\textdegree C. La humedad pertenece 0,5 a ``seco'' y 0,5 a ``húmedo''; la temperatura pertenece 0,4 a ``media'' y 0,6 a ``alta''. Se activan cuatro reglas: ``seco y media'' y ``húmedo y media'' con fuerza 0,4, y ``seco y alta'' y ``húmedo y alta'' con fuerza 0,5. La Figura~\ref{fig:inferencia} muestra cómo cada regla recorta su conjunto de salida, cómo se agregan y dónde cae el centroide: el sistema recomienda 38,7 minutos (categoría ``prolongado'').
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\linewidth]{figuras/inferencia_ejemplo.png}
+\caption{Proceso de inferencia para 40\,\% de humedad y 28\,\textdegree C: conjuntos recortados por cada regla (líneas), salida agregada (área) y centroide.}
+\label{fig:inferencia}
+\end{figure}
+
+
+El sistema se simuló sobre los 60 registros del dataset. El 70,0\,\% de los registros (42) recibió una recomendación ``moderada'', el 18,3\,\% (11) ``corta'' y el 11,7\,\% (7) ``prolongada''; el tiempo medio recomendado fue de 27,7 minutos, con un rango de 16,1 a 49,0 minutos. Las categorías se corresponden con el estado del suelo: los casos ``cortos'' tuvieron una humedad media de 80,5\,\%, los ``moderados'' de 53,6\,\% y los ``prolongados'' de 36,6\,\%. La Figura~\ref{fig:riegomensual} presenta el tiempo medio recomendado por mes y la Figura~\ref{fig:superficie} la superficie de control, que muestra la respuesta del sistema para todas las combinaciones de entradas.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figuras/riego_mensual.png}
+\caption{Tiempo de riego medio recomendado por mes sobre el dataset.}
+\label{fig:riegomensual}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figuras/superficie_control.png}
+\caption{Superficie de control del sistema de inferencia difusa.}
+\label{fig:superficie}
+\end{figure}
+
+Para observar el comportamiento del sistema en el tiempo se simuló un año completo día a día con el mismo balance hídrico del dataset (Figura~\ref{fig:anual}): el modelo registró 53 eventos de riego en el año y el sistema, evaluado cada día, recomendó riego ``moderado'' el 62,7\,\% de los días, ``corto'' el 20,5\,\% y ``prolongado'' el 16,7\,\%, con un promedio de 27,2 minutos. La correlación entre la humedad del suelo y el tiempo recomendado fue de $-0{,}82$: a medida que el suelo se seca entre dos riegos, la recomendación aumenta, y vuelve a bajar tras cada riego. Este comportamiento era esperable por construcción de las reglas, pero confirma que el sistema reacciona de forma coherente a lo largo del ciclo de riego.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figuras/simulacion_anual.png}
+\caption{Simulación diaria de un año: temperatura, humedad de suelo con los riegos del modelo y tiempo de riego recomendado por el sistema.}
+\label{fig:anual}
+\end{figure*}
+
+El sistema es liviano: en el entorno de desarrollo, una inferencia tomó en promedio 2,1\,ms (300 consultas aleatorias; Tabla~\ref{tab:rendimiento}), por lo que no requiere infraestructura de cómputo especial.
+
+\begin{table}[t]
+\caption{Rendimiento del motor de inferencia (300 consultas aleatorias)}
+\label{tab:rendimiento}
+\centering
+\footnotesize
+\begin{tabular}{lc}
+\toprule
+Indicador & Valor \\
+\midrule
+Tiempo medio por inferencia & 2,1\,ms \\
+Mediana / percentil 95      & 2,1\,ms / 2,4\,ms \\
+Tiempo máximo               & 2,9\,ms \\
+Lote de 60 registros        & 127\,ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sobre este núcleo se desarrolló una aplicación web con Streamlit (Figura~\ref{fig:app}). El usuario ingresa la humedad y la temperatura con dos deslizadores y la aplicación muestra el tiempo de riego recomendado, su categoría y, para hacer explicable la decisión, los grados de pertenencia de cada entrada y la base de reglas. El despliegue se realizó publicando el repositorio (\urlrepo) con su archivo \texttt{requirements.txt} en una plataforma de alojamiento en la nube, que construye el entorno y sirve la aplicación en la dirección \urlapp. El mismo código funciona de forma local con la orden \texttt{streamlit run app.py}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figuras/app_interfaz.png}
+\caption{Interfaz de la aplicación web del sistema de riego difuso.}
+\label{fig:app}
+\end{figure}
+
+La arquitectura de la aplicación (Figura~\ref{fig:arquitectura}) separa el motor difuso (\texttt{fuzzy\_riego.py}), que no depende de ninguna plataforma, de la interfaz (\texttt{app.py}); esa separación permite ejecutar el mismo sistema en un equipo local o en cualquier proveedor de nube. La estructura del repositorio se muestra en el Listado~\ref{lst:repo}.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, align=center, font=\scriptsize, minimum height=0.9cm, text width=2.3cm, fill=blue!6},
+  arr/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[box] (u) {Usuario\\ (navegador)};
+\node[box, right=0.9cm of u] (a) {\texttt{app.py}\\ interfaz Streamlit};
+\node[box, right=0.9cm of a] (f) {\texttt{fuzzy\_riego.py}\\ motor scikit-fuzzy};
+\node[box, below=0.9cm of a] (r) {Repositorio Git\\ (código + \texttt{requirements.txt})};
+\draw[arr] (u) -- node[above, font=\tiny]{entradas} (a);
+\draw[arr] (a) -- node[above, font=\tiny]{consulta} (f);
+\draw[arr] (r) -- node[right, font=\tiny]{despliegue} (a);
+\begin{pgfonlayer}{background}
+\end{pgfonlayer}
+\node[draw, dashed, rounded corners=4pt, fit=(a)(f), inner sep=5pt, label={[font=\tiny]above:Plataforma en la nube}] {};
+\end{tikzpicture}
+\caption{Arquitectura de la aplicación desplegada.}
+\label{fig:arquitectura}
+\end{figure}
+
+\begin{lstlisting}[caption={Estructura del repositorio del proyecto.}, label={lst:repo}, numbers=none]
+riego-difuso-trujillo/
++-- app.py                 (interfaz web)
++-- fuzzy_riego.py         (sistema difuso)
++-- requirements.txt       (dependencias)
++-- dataset_trujillo.py    (objetivo 1)
++-- aplicar_sistema.py     (simulacion)
++-- evaluacion.py          (objetivo 4)
++-- analisis_adicional.py
++-- analisis_sensibilidad.py
++-- analisis_final.py
++-- graficar_pertenencia.py, superficie.py
++-- datos/   (3 archivos CSV)
++-- figuras/ (imagenes del informe)
+\end{lstlisting}
+
+El despliegue sigue cuatro pasos: (1) se sube el repositorio a una plataforma de control de versiones con su archivo \texttt{requirements.txt}, que declara \texttt{scikit-fuzzy}, NumPy, Matplotlib y Streamlit; (2) se conecta el repositorio a una plataforma de alojamiento de aplicaciones Streamlit (por ejemplo, Streamlit Community Cloud) y se indica \texttt{app.py} como archivo principal; (3) la plataforma instala las dependencias y publica la aplicación en una dirección pública; y (4) se verifica el acceso desde un navegador. Para comprobar la interfaz se usaron las pruebas automáticas de Streamlit: la aplicación se ejecutó sin excepciones y devolvió 38,7 minutos para 40\,\% y 28\,\textdegree C y 49,8 minutos para 20\,\% y 30\,\textdegree C, idénticos a los del sistema. La Tabla~\ref{tab:escenarios} muestra escenarios de uso con su lectura agronómica.
+
+\begin{table}[t]
+\caption{Escenarios de uso de la aplicación}
+\label{tab:escenarios}
+\centering
+\footnotesize
+\begin{tabular}{p{2.6cm}cccc}
+\toprule
+Escenario & Hum. (\%) & Temp. (\textdegree C) & Min & Categoría \\
+\midrule
+Suelo muy seco y caluroso & 10 & 33 & 49,8 & prolongado \\
+Suelo seco, día fresco    & 20 & 14 & 30,0 & moderado \\
+Humedad media, templado   & 50 & 20 & 30,0 & moderado \\
+Transición seco--húmedo   & 40 & 28 & 38,7 & prolongado \\
+Suelo húmedo y fresco     & 85 & 17 & 17,2 & corto \\
+Suelo saturado            & 90 & 22 & 7,8  & corto \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Reproducibilidad.} Para reproducir los resultados basta con instalar las dependencias (\texttt{pip install -r requirements.txt}, más pandas y scikit-learn para los análisis) y ejecutar los \textit{scripts} en este orden: \texttt{dataset\_trujillo.py}, que genera el dataset; \texttt{aplicar\_sistema.py}, que aplica el sistema; \texttt{evaluacion.py}, que calcula la matriz de confusión; y \texttt{analisis\_adicional.py}, \texttt{analisis\_sensibilidad.py} y \texttt{analisis\_final.py}, que producen las figuras, la sensibilidad y la evaluación ampliada. Las semillas aleatorias están fijadas, de modo que las cifras de este capítulo se repiten; solo los tiempos de ejecución dependen del equipo.
+
+\textbf{Argumento.} El objetivo se cumple en sus tres partes: el sistema está implementado y es reproducible (código en el repositorio); fue simulado sobre el dataset y sobre toda la malla de entradas, con resultados coherentes con el estado del suelo; y está disponible como aplicación web accesible desde un navegador. La simulación solo confirma que el sistema responde de forma razonable; su desempeño frente a una referencia se analiza en el siguiente objetivo.
+
+\subsection{Objetivo específico 4: evaluación del desempeño}
+
+\textbf{Logro del objetivo.} Como el dataset climático no contiene casos extremos, la evaluación se realizó con un conjunto independiente de 18 casos de prueba que cubre el espacio de entradas (3 niveles de humedad $\times$ 3 de temperatura $\times$ 2 repeticiones aleatorias por combinación). Cada caso se comparó con un criterio de referencia no difuso, construido por los autores: humedad menor a 30\,\% se considera suelo seco, entre 30 y 70\,\% nivel adecuado y mayor a 70\,\% suelo saturado, con la temperatura como indicador de la demanda de evapotranspiración (en suelo seco, riego prolongado si la temperatura es de 24\,\textdegree C o más y moderado en caso contrario). Para poder comparar, la salida numérica se discretizó en categorías: menos de 20 minutos es ``corto'', de 20 a 35 ``moderado'' y 35 o más ``prolongado''. Cabe precisar que este criterio de referencia no es el juicio de una persona experta, sino una regla de umbrales fijada por los autores.
+
+\begin{lstlisting}[language=Python, caption={Criterio de referencia por umbrales (no difuso).}, label={lst:ref}]
+def criterio_referencia(humedad, temp):
+    if humedad < 30:                       # suelo seco
+        return "prolongado" if temp >= 24 else "moderado"
+    elif humedad < 70:                     # nivel adecuado
+        if temp >= 28:  return "moderado"
+        elif temp < 16: return "corto"
+        else:           return "moderado"
+    else:                                  # suelo saturado
+        return "corto"
+\end{lstlisting}
+
+El sistema coincidió con la referencia en 16 de los 18 casos, lo que equivale a una exactitud de 88,9\,\%. La Figura~\ref{fig:confusion} muestra la matriz de confusión y la Tabla~\ref{tab:metricas} los indicadores por categoría.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\linewidth]{figuras/matriz_confusion.png}
+\caption{Matriz de confusión: sistema difuso frente al criterio de referencia (n=18).}
+\label{fig:confusion}
+\end{figure}
+
+\begin{table}[t]
+\caption{Indicadores de evaluación por categoría}
+\label{tab:metricas}
+\centering
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Categoría & Precisión & Exhaustividad & F1 & Casos \\
+\midrule
+corto       & 1,00 & 1,00 & 1,00 & 8 \\
+moderado    & 1,00 & 0,75 & 0,86 & 8 \\
+prolongado  & 0,50 & 1,00 & 0,67 & 2 \\
+\midrule
+Promedio macro & 0,83 & 0,92 & 0,84 & 18 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las dos discrepancias son casos de suelo seco con temperatura media (24,7\,\% con 23,2\,\textdegree C y 17,5\,\% con 20,4\,\textdegree C), en los que el sistema recomendó 49,8 minutos (``prolongado'') y la referencia ``moderado''. La causa no es una transición brusca entre categorías: en ambos casos la temperatura pertenece plenamente al conjunto ``media'' y la regla ``seco y media implica prolongado'' se activa con fuerza máxima, mientras que la referencia exige 24\,\textdegree C para recomendar riego prolongado. Se trata, por tanto, de una diferencia de criterio entre la base de reglas y el umbral de referencia. La Figura~\ref{fig:casos} ubica los casos en el plano humedad--temperatura sobre las regiones de decisión del sistema.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{figuras/casos_plano.png}
+\caption{Casos de prueba sobre las regiones de decisión del sistema (fondo) en el plano humedad--temperatura.}
+\label{fig:casos}
+\end{figure}
+
+También se evaluó la estabilidad de la recomendación: cada caso se perturbó 50 veces con variaciones aleatorias de $\pm$3 puntos de humedad y $\pm$1,5\,\textdegree C, y se midió la proporción de veces que se mantuvo la categoría (Tabla~\ref{tab:estabilidad}).
+
+\begin{table}[t]
+\caption{Estabilidad ante perturbaciones de las entradas}
+\label{tab:estabilidad}
+\centering
+\footnotesize
+\begin{tabular}{lc}
+\toprule
+Indicador & Valor \\
+\midrule
+Categoría estable, sistema difuso        & 98,2\,\% \\
+Categoría estable, criterio de umbrales  & 97,0\,\% \\
+Variación media del tiempo de riego      & 1,2 min \\
+Variación máxima del tiempo de riego     & 8,7 min \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Los 18 casos se generaron al azar dentro de rangos centrales de cada nivel (humedad de 10 a 25, de 45 a 60 y de 80 a 95\,\%; temperatura de 12 a 16, de 20 a 26 y de 29 a 34\,\textdegree C), es decir, lejos de las fronteras entre categorías. Para no depender de una muestra tan favorable se repitió la evaluación con 1000 casos aleatorios distribuidos uniformemente en todo el espacio de entradas. La exactitud fue de 68,7\,\% (Tabla~\ref{tab:ampliada}): el sistema coincide plenamente con la referencia en suelo seco y caluroso, pero se aleja de ella en las zonas de transición. De las 313 discrepancias, 96 son casos de humedad de 70 a 90\,\% en que la referencia indica ``corto'' y el sistema ``moderado'', porque el conjunto ``húmedo'' sigue activo hasta cerca de 90\,\%; 72 son casos de suelo seco (humedad menor a 30\,\%) con temperatura menor a 24\,\textdegree C en que la referencia indica ``moderado'' y el sistema ``prolongado'', por la regla ``seco y media''; 105 son casos de humedad de 30 a 50\,\% en que la pertenencia parcial al conjunto ``seco'' eleva la recomendación hacia ``prolongado''; y las 40 restantes corresponden a humedades menores a 70\,\% con temperatura menor a 16\,\textdegree C (31 casos) y a casos en sentido contrario (9).
+
+\begin{table}[t]
+\caption{Evaluación ampliada con 1000 casos aleatorios (filas: referencia; columnas: sistema)}
+\label{tab:ampliada}
+\centering
+\footnotesize
+\begin{tabular}{lccccc}
+\toprule
+Referencia & corto & moderado & prolongado & Precisión & Exhaust. \\
+\midrule
+corto       & 303 & 127 & 0   & 0,97 & 0,70 \\
+moderado    & 9   & 259 & 177 & 0,67 & 0,58 \\
+prolongado  & 0   & 0   & 125 & 0,41 & 1,00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Finalmente, se analizó la sensibilidad del resultado a las decisiones de diseño. Con los mismos 18 casos, se cambió el método de defuzzificación (Tabla~\ref{tab:defuzz}) y se desplazaron los límites de las funciones de pertenencia de la humedad (cinco puntos hacia abajo o hacia arriba) y de la temperatura (dos grados), cuyos resultados muestra la Tabla~\ref{tab:sensibilidad}. El centroide, la bisectriz y los métodos de media y menor de los máximos coinciden en 88,9\,\%, mientras que el mayor de los máximos cae a 55,6\,\%; la elección del centroide se justifica entonces por su suavidad y no porque supere a las demás. En cambio, la exactitud sí depende de la posición de los límites: baja a 72,2\,\% al reducir la temperatura en dos grados y a entre 44,4\,\% y 61,1\,\% al subir los límites de humedad cinco puntos.
+
+\begin{table}[t]
+\caption{Exactitud según el método de defuzzificación}
+\label{tab:defuzz}
+\centering
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+Método & Exactitud & Diferencia media vs. centroide (min) \\
+\midrule
+Centroide              & 88,9\,\% & 0,0 \\
+Bisectriz              & 88,9\,\% & 1,0 \\
+Media de los máximos   & 88,9\,\% & 3,5 \\
+Menor de los máximos   & 88,9\,\% & 8,2 \\
+Mayor de los máximos   & 55,6\,\% & 5,2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Exactitud al desplazar los límites de las funciones de pertenencia}
+\label{tab:sensibilidad}
+\centering
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Desplazamiento de humedad & Temp. $-2$\,\textdegree C & Sin cambio & Temp. $+2$\,\textdegree C \\
+\midrule
+$-5$ puntos & 72,2\,\% & 88,9\,\% & 88,9\,\% \\
+Sin cambio  & 72,2\,\% & 88,9\,\% & 88,9\,\% \\
+$+5$ puntos & 44,4\,\% & 55,6\,\% & 61,1\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Argumento.} El objetivo se cumple en cuanto a que el sistema se evaluó frente a una referencia explícita con indicadores cuantitativos: exactitud de 88,9\,\% en los 18 casos centrales, de 68,7\,\% en 1000 casos aleatorios, estabilidad de 98,2\,\% ante perturbaciones y sensibilidad conocida a los parámetros. Los resultados no permiten afirmar un desempeño uniformemente alto: la coincidencia es plena en los casos claros y baja en las zonas de transición, donde un sistema difuso y un umbral rígido deben diferir por construcción. La evaluación tiene límites claros: la referencia no proviene de mediciones de campo ni de un especialista, y la categoría ``prolongado'' tiene solo dos casos en la muestra pequeña.
+
+\subsection{Logro del objetivo general}
+Considerados en conjunto, los resultados muestran que se implementó un sistema de inferencia difusa tipo Mamdani que recomienda el tiempo de riego a partir de la humedad del suelo y la temperatura para el contexto de la costa de Trujillo: cuenta con un dataset de referencia (objetivo 1), un conjunto explícito de funciones de pertenencia y reglas (objetivo 2), una implementación simulada y desplegada como aplicación web (objetivo 3) y una evaluación cuantitativa frente a un criterio de referencia, con resultados altos en los casos claros y menores en las zonas de transición (objetivo 4).
+
+La Tabla~\ref{tab:resumen} sintetiza la evidencia del logro de cada objetivo.
+
+\begin{table}[t]
+\caption{Síntesis de la evidencia por objetivo}
+\label{tab:resumen}
+\centering
+\footnotesize
+\begin{tabular}{p{0.5cm}p{3.7cm}p{3.1cm}}
+\toprule
+Obj. & Evidencia & Indicador \\
+\midrule
+1 & Dataset a partir de las normales de la estación OMM 84501 y un balance hídrico & 60 registros; humedad de 30,6 a 85,0\,\% \\
+2 & Tres variables lingüísticas y nueve reglas con comprobación de coherencia & Cobertura 9/9; coherencia 97,3\,\% y 91,4\,\% \\
+3 & Código en Python, simulación y aplicación web desplegable & 2,1\,ms por inferencia; aplicación en la nube \\
+4 & 18 casos de prueba, matriz de confusión, estabilidad y sensibilidad & Exactitud 88,9\,\% (18 casos) y 68,7\,\% (1000); estabilidad 98,2\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discusión}
+
+Los resultados se contrastan a continuación con las teorías y los antecedentes presentados en el marco teórico.
+
+\textbf{Lógica difusa y variables lingüísticas.} La teoría sostiene que los conjuntos difusos permiten representar estados sin fronteras nítidas con grados de pertenencia entre 0 y 1 \cite{chrysafiadi2023,tomasiello2022}. Los resultados lo respaldan en la forma de la superficie de control, que cambia de manera gradual, y en la explicación de cada decisión mediante grados de pertenencia (Figura~\ref{fig:inferencia}). Sin embargo, el beneficio práctico de esa gradualidad fue modesto en nuestra evaluación: la estabilidad ante perturbaciones del sistema difuso (98,2\,\%) fue solo 1,2 puntos porcentuales superior a la de un criterio de umbrales (97,0\,\%), de modo que no puede afirmarse que el enfoque difuso sea claramente más robusto en este caso. Los estudios que reportan ventajas del control difuso lo comparan en términos de pérdida o consumo de agua frente a un controlador de encendido y apagado o convencional \cite{artetxe2024,neugebauer2023}, una métrica que aquí no se midió. Además, la salida con el método del centroide no es estrictamente monótona (hasta 2,1 minutos de violación), un efecto conocido cuando varía el nivel de activación de un mismo conjunto de salida.
+
+\textbf{Sistema Mamdani e interpretabilidad.} La teoría presenta el esquema Mamdani como adecuado para incorporar conocimiento experto mediante reglas lingüísticas \cite{tomasiello2022,chrysafiadi2023}. Esto se verificó: nueve reglas bastaron para cubrir todo el espacio de entradas y la aplicación puede mostrar qué reglas determinaron la recomendación. No se comparó con el esquema Sugeno, que otros trabajos contrastan con el de Mamdani \cite{samavat2023}; con un tiempo de inferencia de 2,1\,ms el costo computacional no fue una limitación, por lo que la comparación quedaría como trabajo futuro y no como una necesidad.
+
+\textbf{Humedad del suelo y temperatura como variables de decisión.} Los antecedentes señalan que ambas variables son las más recurrentes en el riego difuso y que la temperatura se relaciona con la evapotranspiración \cite{singh2022}. Los resultados son consistentes con esa idea en los casos centrales: con solo dos entradas el sistema reprodujo el 88,9\,\% de las decisiones de la referencia, aunque solo el 68,7\,\% al considerar todo el espacio de entradas. No obstante, hay un matiz que la teoría no resuelve: en el dataset la humedad de suelo se simuló en función de la temperatura, por lo que ambas variables no son independientes y la evaluación sobre el dataset no prueba que dos variables sean suficientes en campo. Los estudios con más variables o con sensores reales \cite{benzaouia2023,bushnag2025} indican el camino para contrastarlo.
+
+\textbf{Elección del método y de los parámetros.} La teoría presenta el centroide como el método habitual de defuzzificación \cite{tomasiello2022}. En las pruebas, el centroide coincidió en exactitud con otros tres métodos y solo el mayor de los máximos fue claramente peor, de modo que su elección se apoya en la suavidad de la salida y no en una ventaja de desempeño. Más importante es que la exactitud de 88,9\,\% depende de dónde se ubican los límites de las funciones: al subir cinco puntos los límites de humedad cayó hasta 44,4--61,1\,\%. Esto indica que los parámetros deben calibrarse con datos de campo o con un especialista, y que el resultado actual refleja la coincidencia entre los límites elegidos y los umbrales de la referencia. Coincide con la advertencia de Neugebauer \textit{et al.} \cite{neugebauer2023}, quienes observaron en simulación que una distribución inadecuada de las variables difusas puede aumentar el consumo de agua y que los parámetros deben escogerse según las condiciones locales.
+
+\textbf{Agricultura de precisión y eficiencia hídrica.} La teoría y los antecedentes destacan que el riego difuso e IoT puede ahorrar agua, como la reducción de 23,1\,\% de pérdidas de agua que reportan Artetxe \textit{et al.} \cite{artetxe2024} en un experimento de laboratorio de cuatro días frente a un controlador de encendido y apagado, y que las soluciones de bajo costo democratizan el acceso \cite{pascoal2025,ahmed2023}. Nuestra propuesta coincide en lo segundo (aplicación web gratuita, dos entradas, inferencia inmediata), pero no puede confirmar lo primero: no se midió consumo de agua ni se probó en parcelas, de modo que no se puede cuantificar un ahorro.
+
+\textbf{Matriz de confusión e indicadores.} La teoría recomienda complementar la exactitud con precisión, exhaustividad y F1 por clase \cite{kalaiyarasi2022}. El caso lo ilustra bien: la exactitud de 88,9\,\% oculta que la categoría ``prolongado'' tiene precisión de 0,50, pero con solo dos casos de esa clase y dos discrepancias, ese valor es poco estable. Además, el análisis de las discrepancias mostró que su origen es una diferencia entre la regla ``seco y media implica prolongado'' y el umbral de 24\,\textdegree C de la referencia; es decir, el resultado depende tanto de la calidad de la referencia como del sistema. Por otra parte, la evaluación ampliada con 1000 casos redujo la exactitud a 68,7\,\%: la teoría advierte que una muestra pequeña y poco representativa produce métricas optimistas \cite{kalaiyarasi2022}, y los 18 casos iniciales, por su ubicación lejos de las fronteras, lo eran. Esa diferencia no es necesariamente un error del sistema, porque la referencia es un umbral rígido y el sistema difuso está diseñado para transiciones graduales, pero impide afirmar que reproduce la referencia de manera general. Por eso la evaluación debe interpretarse como una prueba de coherencia y no como una validación agronómica.
+
+\textbf{Vacío de conocimiento en la costa peruana.} Los antecedentes mostraban escasa evidencia para este contexto. Este trabajo aporta un dataset, un sistema y una aplicación ajustados a las condiciones de Trujillo, donde la lluvia es casi nula y el suelo depende del riego \cite{caramanica2024}. El hecho de que la mayoría de los registros recibiera riego ``moderado'' es coherente con ese contexto, aunque el dataset es simulado y sus parámetros no se calibraron con datos de campo.
+
+\section{Conclusiones}
+
+En relación con el primer objetivo específico, se concluye que es posible construir un dataset representativo del clima de Trujillo a partir de fuentes secundarias abiertas, siempre que se verifique la fuente: las normales de la estación (unos 17\,mm de precipitación anual) resultaron coherentes con la hiperaridez de la costa norte, mientras que una fuente de datos modelados sobreestimaba la lluvia en más de diez veces. El dataset de 60 registros permitió caracterizar el contexto y probar el sistema, pero la humedad de suelo es un índice simulado y debe sustituirse por mediciones reales en un trabajo posterior.
+
+Respecto del segundo objetivo específico, se concluye que tres variables lingüísticas con funciones trapezoidales y una base de nueve reglas bastan para cubrir todas las combinaciones de humedad y temperatura y producir recomendaciones coherentes con el dominio: más riego cuando el suelo está más seco o hace más calor, y riego corto cuando está saturado. La coherencia fue de 97,3\,\% en la humedad y 91,4\,\% en la temperatura, con desviaciones menores a 2,1 minutos atribuibles al método del centroide.
+
+En cuanto al tercer objetivo específico, se concluye que el sistema puede implementarse con herramientas abiertas (Python y \texttt{scikit-fuzzy}), responde en unos 2,1\,ms y puede ofrecerse como aplicación web accesible desde un navegador, con explicación de los grados de pertenencia y de las reglas. Esto confirma que una solución de este tipo es liviana y replicable sin infraestructura costosa, y que el despliegue en la nube a partir de un repositorio y un archivo de dependencias es sencillo.
+
+Sobre el cuarto objetivo específico, se concluye que el sistema coincide con el criterio de referencia en el 88,9\,\% de 18 casos de prueba centrales, pero solo en el 68,7\,\% de 1000 casos aleatorios, y que la diferencia se concentra en las zonas de transición entre categorías; mantiene su categoría en el 98,2\,\% de las perturbaciones, apenas 1,2 puntos porcentuales por encima de un criterio de umbrales. Además, la exactitud resultó sensible a la ubicación de los límites de las funciones de pertenencia (entre 44,4 y 88,9\,\% según el desplazamiento), por lo que esos parámetros requieren calibración. Por ello el resultado debe tomarse con cautela: la referencia es una regla de umbrales fijada por los autores y no el juicio de un especialista, y no hay mediciones de campo.
+
+Con respecto al objetivo general, se concluye que se implementó un sistema de inferencia difusa tipo Mamdani que recomienda el tiempo de riego a partir de la humedad del suelo y la temperatura para el contexto de la costa de Trujillo, y que responde de forma coherente y estable en las pruebas realizadas; la respuesta a la pregunta de investigación es, por tanto, parcial: el sistema es viable y coherente, pero su confiabilidad frente a una referencia agronómica independiente aún no está demostrada. Además, dado que los datos de humedad son simulados y no hubo validación en campo, el trabajo debe entenderse como un prototipo académico y no como una herramienta lista para decidir riegos reales, ni permite afirmar un ahorro de agua.
+
+Como lecciones aprendidas, el trabajo mostró que la calidad de una fuente de datos no se presume: una primera versión del dataset usaba datos climáticos modelados que contradecían la literatura, y solo al contrastarlos con las normales de la estación se corrigió el error. También mostró que los resultados deben explicarse con precisión: una primera lectura de las discrepancias las atribuía al carácter continuo de las funciones de pertenencia, y el análisis caso por caso evidenció que se trataba de una diferencia de criterio. Por último, diseñar un sistema difuso exige tomar decisiones de modelado (rangos, reglas, método de defuzzificación) que no están dadas por los datos y deben justificarse.
+
+En cuanto a la contribución propia frente a la IA, el apoyo de la IA generativa fue valioso para acelerar el código y las figuras, pero las decisiones que dieron sentido al trabajo corresponden al equipo: elegir la propuesta entre las alternativas planteadas, delimitarla a la costa de Trujillo, revisar y ajustar los entregables, y asumir la responsabilidad de lo presentado. Sin esa supervisión humana, los errores de la fuente de datos y de la interpretación de las discrepancias habrían pasado a las conclusiones.
+
+Como recomendación para otros investigadores que deseen repetir, mejorar o profundizar este trabajo, se sugiere sustituir el índice simulado por mediciones de un sensor de humedad de suelo y validar el sistema en parcelas reales; consultar a un ingeniero agrónomo para definir las reglas y el criterio de referencia; ampliar el conjunto de pruebas y balancear las categorías; incorporar variables como la radiación y el tipo de cultivo; comparar el esquema Mamdani con el de Sugeno o con un sistema neuro-difuso; y medir el consumo de agua para cuantificar el ahorro. Se recomienda también usar asistentes de IA generativa, como Claude, para agilizar el código y las figuras, pero siempre pidiéndoles que expliquen sus decisiones, ejecutando y reproduciendo el código propio, y verificando cada cifra y cada resultado, porque estos asistentes pueden equivocarse con aparente seguridad.
+
+\begin{thebibliography}{26}
+
+\bibitem{onu2025sdg}
+United Nations, \emph{The Sustainable Development Goals Report 2025}. New York, NY, USA: United Nations Department of Economic and Social Affairs, 2025. [En línea]. Disponible: https://unstats.un.org/sdgs/report/2025/
+
+\bibitem{caramanica2024}
+A.~Caramanica, ``Prehispanic arid zone farming: hybrid flood and irrigation systems along the north coast of Peru,'' \emph{Agronomy}, vol.~14, no.~3, art.~407, 2024, doi: 10.3390/agronomy14030407.
+
+\bibitem{artetxe2024}
+E.~Artetxe, O.~Barambones, I.~Martín~Toral, J.~Uralde, I.~Calvo, and A.~del~Rio, ``Smart IoT irrigation system based on fuzzy logic, LoRa, and cloud integration,'' \emph{Electronics}, vol.~13, no.~10, art.~1949, 2024, doi: 10.3390/electronics13101949.
+
+\bibitem{bin2023}
+L.~Bin, M.~Shahzad, H.~Khan, M.~M. Bashir, A.~Ullah, and M.~Siddique, ``Sustainable smart agriculture farming for cotton crop: a fuzzy logic rule based methodology,'' \emph{Sustainability}, vol.~15, no.~18, art.~13874, 2023, doi: 10.3390/su151813874.
+
+\bibitem{neugebauer2023}
+M.~Neugebauer, C.~Akdeniz, V.~Demir, and H.~Yurdem, ``Fuzzy logic control for watering system,'' \emph{Sci. Rep.}, vol.~13, art.~18485, 2023, doi: 10.1038/s41598-023-45203-2.
+
+\bibitem{singh2022}
+A.~K. Singh, T.~Tariq, M.~F. Ahmer, G.~Sharma, P.~N. Bokoro, and T.~Shongwe, ``Intelligent control of irrigation systems using fuzzy logic controller,'' \emph{Energies}, vol.~15, no.~19, art.~7199, 2022, doi: 10.3390/en15197199.
+
+\bibitem{maya2023}
+E.~Maya~Olalla, A.~Lopez~Flores, M.~Zambrano, M.~Domínguez~Limaico, H.~Diaz~Iza, and C.~Vasquez~Ayala, ``Fuzzy control application to an irrigation system of hydroponic crops under greenhouse: case cultivation of strawberries (\emph{Fragaria vesca}),'' \emph{Sensors}, vol.~23, no.~8, art.~4088, 2023, doi: 10.3390/s23084088.
+
+\bibitem{benzaouia2023}
+M.~Benzaouia, B.~Hajji, A.~Mellit, and A.~Rabhi, ``Fuzzy-IoT smart irrigation system for precision scheduling and monitoring,'' \emph{Comput. Electron. Agric.}, vol.~215, art.~108407, 2023, doi: 10.1016/j.compag.2023.108407.
+
+\bibitem{bushnag2025}
+A.~Bushnag, S.~B. Chaabane, R.~Harrabi, L.~A. Alharbi, M.~Alshmrani, and S.~Abuzneid, ``Smart agriculture: IoT-based smart irrigation with advanced fuzzy logic control,'' \emph{Expert Syst. Appl.}, vol.~299, art.~130168, 2025, doi: 10.1016/j.eswa.2025.130168.
+
+\bibitem{tyokighir2024}
+S.~S. Tyokighir, J.~Mom, K.~E. Ukhurebor, and G.~Igwue, ``An adaptive neuro-fuzzy inference system-based irrigation sprinkler system for dry season farming,'' \emph{Bull. Electr. Eng. Inform.}, vol.~13, no.~4, pp.~2434--2441, 2024, doi: 10.11591/eei.v13i4.7834.
+
+\bibitem{pascoal2025}
+D.~Pascoal, T.~Adão, A.~Chojka, N.~Silva, S.~Rodrigues, E.~Peres, and R.~Morais, ``Democratizing IoT for smart irrigation: a cost-effective DIY solution proposal evaluated in an \emph{Actinidia} orchard,'' \emph{Algorithms}, vol.~18, no.~9, art.~563, 2025, doi: 10.3390/a18090563.
+
+\bibitem{quy2022}
+V.~K. Quy, N.~Van~Hau, D.~Van~Anh, N.~M. Quy, N.~T. Ban, S.~Lanza, G.~Randazzo, and A.~Muzirafuti, ``IoT-enabled smart agriculture: architecture, applications, and challenges,'' \emph{Appl. Sci.}, vol.~12, no.~7, art.~3396, 2022, doi: 10.3390/app12073396.
+
+\bibitem{qazi2022}
+S.~Qazi, B.~A. Khawaja, and Q.~U. Farooq, ``IoT-equipped and AI-enabled next generation smart agriculture: a critical review, current challenges and future trends,'' \emph{IEEE Access}, vol.~10, pp.~21219--21235, 2022, doi: 10.1109/ACCESS.2022.3152544.
+
+\bibitem{ahmed2023}
+Z.~Ahmed, D.~Gui, G.~Murtaza, L.~Yunfei, and S.~Ali, ``An overview of smart irrigation management for improving water productivity under climate change in drylands,'' \emph{Agronomy}, vol.~13, no.~8, art.~2113, 2023, doi: 10.3390/agronomy13082113.
+
+\bibitem{daniello2023}
+G.~D'Aniello, ``Fuzzy logic for situation awareness: a systematic review,'' \emph{J. Ambient Intell. Humaniz. Comput.}, vol.~14, pp.~4419--4438, 2023, doi: 10.1007/s12652-023-04560-6.
+
+\bibitem{gutierrez2025}
+S.-M. Gutiérrez-Magaña, N.~García-Díaz, L.~Soriano-Equigua, W.~A. Mata-López, J.~García-Virgen, and J.-E. Brizuela-Ramírez, ``Neuro-fuzzy system to predict timely harvest in \emph{Stevia} crops,'' \emph{Agriculture}, vol.~15, no.~8, art.~840, 2025, doi: 10.3390/agriculture15080840.
+
+\bibitem{chrysafiadi2023}
+K.~Chrysafiadi, \emph{Fuzzy Logic-Based Software Systems}. Cham, Switzerland: Springer, 2023, doi: 10.1007/978-3-031-44457-9.
+
+\bibitem{tomasiello2022}
+S.~Tomasiello, W.~Pedrycz, and V.~Loia, \emph{Contemporary Fuzzy Logic: A Perspective of Fuzzy Logic with Scilab}. Cham, Switzerland: Springer, 2022, doi: 10.1007/978-3-030-98974-3.
+
+\bibitem{samavat2023}
+T.~Samavat, M.~Nazari, M.~Ghalehnoie, M.~A. Nasab, M.~Zand, P.~Sanjeevikumar, and B.~Khan, ``A comparative analysis of the Mamdani and Sugeno fuzzy inference systems for MPPT of an islanded PV system,'' \emph{Int. J. Energy Res.}, vol.~2023, art.~7676113, 2023, doi: 10.1155/2023/7676113.
+
+\bibitem{kalaiyarasi2022}
+M.~Kalaiyarasi and H.~Rajaguru, ``Performance analysis of ovarian cancer detection and classification for microarray gene data,'' \emph{BioMed Res. Int.}, vol.~2022, art.~6750457, 2022, doi: 10.1155/2022/6750457.
+
+\bibitem{jma2026}
+Japan Meteorological Agency, Tokyo Climate Center, ``Normals data: TRUJILLO -- PERU (OMM 84501),'' 2026. [En línea]. Disponible: \url{https://ds.data.jma.go.jp/tcc/tcc/products/climate/normal/parts/NrmMonth_e.php?stn=84501}
+
+\bibitem{claude2026}
+Anthropic, ``Claude (modelos Claude Sonnet),'' asistente de inteligencia artificial generativa, 2026. [En línea]. Disponible: https://claude.ai
+
+\bibitem{kohen2025}
+D.~Kohen-Vacs, M.~Usher, and M.~Jansen, ``Integrating generative AI into programming education: student perceptions and the challenge of correcting AI errors,'' \emph{Int. J. Artif. Intell. Educ.}, vol.~35, pp.~3166--3184, 2025, doi: 10.1007/s40593-025-00496-4.
+
+\bibitem{manorat2025}
+P.~Manorat, S.~Tuarob, and S.~Pongpaichet, ``Artificial intelligence in computer programming education: a systematic literature review,'' \emph{Comput. Educ. Artif. Intell.}, vol.~8, art.~100403, 2025, doi: 10.1016/j.caeai.2025.100403.
+
+\bibitem{yilmaz2023}
+R.~Yilmaz and F.~G. Karaoglan~Yilmaz, ``The effect of generative artificial intelligence (AI)-based tool use on students' computational thinking skills, programming self-efficacy and motivation,'' \emph{Comput. Educ. Artif. Intell.}, vol.~4, art.~100147, 2023, doi: 10.1016/j.caeai.2023.100147.
+
+\bibitem{groothuijsen2024}
+S.~Groothuijsen, A.~van~den Beemt, J.~C. Remmers, and L.~W. van~Meeuwen, ``AI chatbots in programming education: students' use in a scientific computing course and consequences for learning,'' \emph{Comput. Educ. Artif. Intell.}, vol.~7, art.~100290, 2024, doi: 10.1016/j.caeai.2024.100290.
+
+\end{thebibliography}
+
+\end{document}
